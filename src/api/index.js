@@ -3,13 +3,7 @@ export {
   API_ENDPOINTS,
   AI_API,
   AUTH_API,
-  DIET_API,
-  GOAL_API,
-  ICON_API,
   IMAGE_API,
   LOVE_DASHBOARD_API,
-  RECIPE_SYS_API,
-  RECIPE_API,
   resolveApiUrl,
-  TIMELINE_API,
 } from './endpoints.js'

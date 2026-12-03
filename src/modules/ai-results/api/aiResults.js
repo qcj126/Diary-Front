@@ -35,35 +35,10 @@ async function getJson(url, fallback) {
   return payload
 }
 
-function taskApi(aiApplication) {
-  return Number(aiApplication) === 2 ? AI_API.sentiment : AI_API.nutrition
+export function queryAiTaskStatus(taskId) {
+  return getJson(AI_API.sentiment.taskStatus(taskId), 'AI任务状态查询失败')
 }
 
-export function queryAiTaskStatus(taskId, aiApplication) {
-  return getJson(taskApi(aiApplication).taskStatus(taskId), 'AI任务状态查询失败')
-}
-
-export function queryAiTaskResult(taskId, aiApplication) {
-  return getJson(taskApi(aiApplication).taskResult(taskId), 'AI分析结果查询失败')
-}
-
-export function queryAiTaskList({
-  taskStatus = null,
-  applicationCode = null,
-  title = null,
-  pageSize = 50,
-  pageNum = 0,
-} = {}) {
-  const url = new URL(AI_API.taskList)
-  const optionalParams = { taskStatus, applicationCode, title }
-
-  Object.entries(optionalParams).forEach(([key, value]) => {
-    if (value !== null && value !== undefined && value !== '') {
-      url.searchParams.set(key, String(value))
-    }
-  })
-  url.searchParams.set('pageSize', String(pageSize))
-  url.searchParams.set('pageNum', String(pageNum))
-
-  return getJson(url.toString(), 'AI任务列表查询失败')
+export function queryAiTaskResult(taskId) {
+  return getJson(AI_API.sentiment.taskResult(taskId), 'AI分析结果查询失败')
 }

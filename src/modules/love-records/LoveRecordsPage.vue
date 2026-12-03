@@ -4,7 +4,6 @@
       :together-days="togetherDays"
       :partner-name="data.relationship.partnerName"
       :next-anniversary="nextAnniversary"
-      @back="emit('back')"
       @home="switchView('timeline')"
       @settings="switchView('settings')"
     />
@@ -121,8 +120,6 @@ import { submitLoveRecordSentimentAnalysis } from './api/loveRecords'
 import { queryAiTaskResult, queryAiTaskStatus } from '../ai-results/api/aiResults.js'
 import { saveTrackedAiTask } from '../ai-results/taskStore.js'
 import type { Anniversary, LoveRecord, RecordCategory, RecordDraft } from './types/records'
-
-const emit = defineEmits<{ back: [] }>()
 
 const {
   data, loading, error, activeView, activeFilter, drawerMode, filteredRecords, sortedRecords, selectedRecord, editingRecord,
@@ -308,7 +305,7 @@ function isSentimentTaskTerminal(status: string): boolean {
 
 async function pollLoveRecordSentiment(record: LoveRecord, taskId: string, clientRequestId: string): Promise<void> {
   try {
-    const statusDetail = await queryAiTaskStatus(taskId, 2)
+    const statusDetail = await queryAiTaskStatus(taskId)
     const status = String(statusDetail?.status ?? 'PENDING').toUpperCase()
     setSentimentStatus(record.id, status)
     saveTrackedAiTask({
@@ -322,7 +319,7 @@ async function pollLoveRecordSentiment(record: LoveRecord, taskId: string, clien
     })
 
     if (status === 'SUCCESS') {
-      const result = await queryAiTaskResult(taskId, 2)
+      const result = await queryAiTaskResult(taskId)
       saveTrackedAiTask({
         taskId,
         status,

@@ -1,6 +1,4 @@
 import {
-  AI_APPLICATION_OPTIONS,
-  AI_FLAG_OPTIONS,
   AI_TASK_STORAGE_KEY,
   MAX_TRACKED_AI_TASKS,
 } from '../../constants/ai.js'
@@ -16,17 +14,6 @@ function normalizeTask(task) {
     flag: String(task?.flag ?? '').trim().toUpperCase(),
     aiApplication: Number.isFinite(aiApplication) ? aiApplication : null,
   }
-}
-
-export function getAiFlagLabel(flag) {
-  const value = String(flag ?? '').trim().toUpperCase()
-  return AI_FLAG_OPTIONS.find((item) => item.value === value)?.label || value || '未知来源'
-}
-
-export function getAiApplicationLabel(code) {
-  const value = Number(code)
-  return AI_APPLICATION_OPTIONS.find((item) => item.value === value)?.label ||
-    (Number.isFinite(value) ? `应用方向 ${value}` : '未知应用方向')
 }
 
 export function loadTrackedAiTasks() {
