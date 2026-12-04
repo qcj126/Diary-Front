@@ -78,7 +78,9 @@ import { LoveDashboard } from './modules/love-dashboard/index.js'
 const bubbles = ref([])
 const page = ref('login')
 const loginNotice = ref('')
-const loggedIn = ref(hasAuthSession())
+const previewMode = new URLSearchParams(window.location.search).get('preview')
+const isDashboardPreview = import.meta.env.DEV && ['solo', 'couple'].includes(previewMode)
+const loggedIn = ref(hasAuthSession() || isDashboardPreview)
 let bubbleFrame = 0
 let lastBubbleTime = 0
 
