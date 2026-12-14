@@ -21,11 +21,16 @@
       </div>
 
       <div class="topbar-actions">
+        <div class="quick-add-wrap">
+          <button class="quick-add-button" type="button" @click="quickPanelOpen = true">
+            <span>＋</span><b>新增记录</b>
+          </button>
+        </div>
+
         <div class="theme-switch" aria-label="主题风格">
           <button type="button" :class="{ active: theme === 'neon' }" @click="setTheme('neon')"><i></i>霓虹</button>
           <button type="button" :class="{ active: theme === 'cute' }" @click="setTheme('cute')"><i></i>甜心</button>
         </div>
-        <button class="exit-space" type="button" @click="$emit('exit-couple')"><span>↙</span>退出情侣空间</button>
       </div>
     </header>
 
@@ -90,18 +95,22 @@
     <Transition name="space-toast">
       <div v-if="toast" class="space-toast"><span>♥</span>{{ toast }}</div>
     </Transition>
+
+    <QuickCreatePanel :open="quickPanelOpen" :theme="theme" @close="quickPanelOpen = false" @saved="handleQuickSaved" />
   </div>
 </template>
 
 <script setup>
 import { ref } from 'vue'
+import QuickCreatePanel from './QuickCreatePanel.vue'
 
-defineEmits(['exit-couple'])
+const emit = defineEmits(['open-module'])
 
 const THEME_KEY = 'diary-love-couple-theme'
 const storedTheme = localStorage.getItem(THEME_KEY)
 const theme = ref(storedTheme === 'cute' ? 'cute' : 'neon')
 const toast = ref('')
+const quickPanelOpen = ref(false)
 let toastTimer = 0
 
 const modules = [
@@ -119,7 +128,17 @@ function setTheme(value) {
   localStorage.setItem(THEME_KEY, value)
 }
 
+function handleQuickSaved(message) {
+  toast.value = message
+  window.clearTimeout(toastTimer)
+  toastTimer = window.setTimeout(() => { toast.value = '' }, 2200)
+}
+
 function openModule(module) {
+  if (module.id === 'kitchen' || module.id === 'footprints' || module.id === 'records' || module.id === 'album' || module.id === 'ledger' || module.id === 'review' || module.id === 'whisper') {
+    emit('open-module', module.id)
+    return
+  }
   toast.value = `${module.title}主页卡片已就绪，二级页面将在下一步接入`
   window.clearTimeout(toastTimer)
   toastTimer = window.setTimeout(() => { toast.value = '' }, 2200)
@@ -203,13 +222,17 @@ button { color: inherit; font: inherit; }
 .relationship-copy strong { color: var(--text); font-size: 11px; }
 
 .topbar-actions { justify-self: end; display: flex; align-items: center; gap: 9px; }
+.quick-add-wrap { position: relative; }
+.quick-add-button { height: 34px; display: flex; align-items: center; gap: 5px; padding: 0 12px; border: 1px solid color-mix(in srgb, var(--primary) 72%, white); border-radius: 9px; color: var(--bg); background: var(--primary); box-shadow: 0 8px 22px color-mix(in srgb, var(--primary) 20%, transparent); cursor: pointer; font-size: 10px; font-weight: 800; transition: transform .2s ease, box-shadow .2s ease; }
+.quick-add-button:hover { transform: translateY(-1px); box-shadow: 0 11px 26px color-mix(in srgb, var(--primary) 28%, transparent); }
+.quick-add-button > span { font-size: 16px; font-weight: 400; line-height: 1; }
+.quick-add-button > b { font: inherit; white-space: nowrap; }
+.couple-space[data-theme='cute'] .quick-add-button { color: #fff; }
 .theme-switch { display: flex; gap: 3px; padding: 3px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
 .theme-switch button { display: flex; align-items: center; gap: 5px; height: 27px; padding: 0 9px; border: 0; border-radius: 5px; color: var(--muted); background: transparent; cursor: pointer; font-size: 10px; }
 .theme-switch button.active { color: var(--text); background: color-mix(in srgb, var(--primary) 14%, transparent); box-shadow: inset 0 -1px var(--primary); }
 .theme-switch i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 .theme-switch button:last-child i { color: #ef6597; }
-.exit-space { display: flex; align-items: center; gap: 5px; height: 34px; padding: 0 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 8px; background: var(--surface); cursor: pointer; font-size: 10px; }
-.exit-space:hover { color: var(--primary); border-color: var(--line-strong); }
 
 .couple-content { height: calc(100dvh - 64px); padding: 13px 0 16px; display: grid; grid-template-rows: minmax(150px, .58fr) minmax(430px, 1.42fr); gap: 12px; }
 .surface { border: 1px solid var(--line); background: var(--surface); box-shadow: var(--shadow), inset 0 1px rgba(255,255,255,.05); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
@@ -282,9 +305,11 @@ button { color: inherit; font: inherit; }
 @media (max-width: 650px) {
   .couple-topbar, .couple-content { width: calc(100% - 24px); }
   .couple-topbar { height: 56px; }
-  .couple-brand small, .exit-space span, .theme-switch i { display: none; }
+  .couple-brand small, .theme-switch i { display: none; }
   .topbar-actions { gap: 5px; }
-  .theme-switch button, .exit-space { padding: 0 7px; }
+  .quick-add-button { width: 34px; justify-content: center; padding: 0; }
+  .quick-add-button > b { display: none; }
+  .theme-switch button { padding: 0 7px; }
   .couple-content { height: calc(100dvh - 56px); padding: 8px 0; grid-template-rows: minmax(150px, .58fr) minmax(390px, 1.42fr); gap: 8px; }
   .couple-hero { grid-template-columns: 1fr; padding: 14px 16px 0; border-radius: 18px; }
   .hero-text h1 { font-size: 26px; }

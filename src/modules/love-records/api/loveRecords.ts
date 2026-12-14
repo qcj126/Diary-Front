@@ -229,6 +229,12 @@ function mapRelationship(couple: ApiObject, anniversaries: Anniversary[]): Relat
   }
 }
 
+/** 登录后仅校验情侣关系，不加载记录、照片等情侣空间明细。 */
+export async function queryRelationshipApi(): Promise<RelationshipInfo | null> {
+  const couple = await queryCouple()
+  return couple ? mapRelationship(couple, []) : null
+}
+
 function mapAnniversary(raw: ApiObject): Anniversary {
   return {
     id: toKey(raw.id),
