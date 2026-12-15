@@ -10,7 +10,10 @@
     <main class="album-stage">
       <header class="album-heading"><div><span>每一组照片，都来自一条共同记录</span><h1>共同相册</h1></div><p>中间照片是本组焦点，一次横向展示最多 5 张。</p></header>
 
-      <section class="album-groups">
+      <section v-if="loading" class="album-state"><span>♡</span><b>正在整理共同记录中的照片…</b></section>
+      <section v-else-if="loadError" class="album-state error"><span>!</span><b>{{ loadError }}</b><button type="button" @click="loadAlbums">重新加载</button></section>
+      <section v-else-if="!orderedRecords.length" class="album-state"><span>♡</span><b>共同记录中还没有照片</b><small>新增一条带照片的共同记录后，会自动出现在这里。</small></section>
+      <section v-else class="album-groups">
         <article v-for="record in orderedRecords" :key="record.id" class="album-group" :class="{ focused: String(record.id) === String(initialRecordId) }">
           <div class="record-info"><time>{{ formatDate(record.date) }}</time><h2>{{ record.title }}</h2><span>⌖ {{ record.location }} · {{ record.city }}</span><p>{{ record.summary }}</p><b>{{ record.images.length }} 张照片</b></div>
 
@@ -48,13 +51,18 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { loadCoupleRecords } from '../couple-records/recordStore.js'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { queryRecords } from '../couple-records/recordApi.js'
 
-const props = defineProps({ initialRecordId: { type: [String, Number], default: null } })
+const props = defineProps({
+  coupleId: { type: [String, Number], required: true },
+  initialRecordId: { type: [String, Number], default: null },
+})
 defineEmits(['back', 'open-records'])
 
-const records = ref(loadCoupleRecords().filter(record => record.images.length))
+const records = ref([])
+const loading = ref(true)
+const loadError = ref('')
 const galleryRecord = ref(null)
 const lightbox = ref(null)
 const photoCount = computed(() => records.value.reduce((sum, record) => sum + record.images.length, 0))
@@ -102,7 +110,31 @@ watch(() => Boolean(galleryRecord.value || lightbox.value), (isOpen) => {
   else unlockPageScroll()
 })
 
-onBeforeUnmount(unlockPageScroll)
+onMounted(loadAlbums)
+onBeforeUnmount(() => {
+  unlockPageScroll()
+  releaseImages(records.value)
+})
+
+async function loadAlbums() {
+  loading.value = true
+  loadError.value = ''
+  try {
+    const rows = await queryRecords(props.coupleId)
+    releaseImages(records.value)
+    records.value = rows.filter(record => record.images.length)
+  } catch (error) {
+    loadError.value = error instanceof Error ? error.message : '共同相册加载失败'
+  } finally {
+    loading.value = false
+  }
+}
+
+function releaseImages(rows) {
+  rows.flatMap(record => [record.thumbnail, ...(record.images || [])]).forEach((url) => {
+    if (String(url || '').startsWith('blob:')) URL.revokeObjectURL(url)
+  })
+}
 
 function formatDate(value) { const [year, month, day] = String(value).split('-'); return `${year}.${month}.${day}` }
 function openGallery(record) { galleryRecord.value = record }
@@ -119,4 +151,6 @@ function moveLightbox(direction) { const count = lightbox.value.record.images.le
 @media(max-width:1100px){.five-photo-stage .album-photo,.five-photo-stage .album-photo:nth-child(3){height:165px}}
 @media(max-width:760px){.five-photo-stage .album-photo,.five-photo-stage .album-photo:nth-child(3){height:150px}}
 .gallery-backdrop,.lightbox,.gallery-dialog,.gallery-grid{overscroll-behavior:contain}
+.album-state{min-height:360px;display:grid;place-content:center;justify-items:center;gap:10px;border:1px solid rgba(255,255,255,.18);border-radius:30px;color:rgba(255,255,255,.7);background:rgba(38,34,62,.52);backdrop-filter:blur(14px)}
+.album-state>span{font-size:50px;color:#e6b8db}.album-state>b{font-size:17px}.album-state>small{color:rgba(255,255,255,.52)}.album-state>button{margin-top:6px;padding:10px 16px;border:1px solid rgba(255,255,255,.25);border-radius:12px;color:#fff;background:rgba(255,255,255,.1);cursor:pointer}.album-state.error>span{display:grid;place-items:center;width:52px;height:52px;border:1px solid rgba(255,174,201,.45);border-radius:50%;font-size:25px}
 </style>

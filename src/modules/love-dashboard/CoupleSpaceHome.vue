@@ -22,7 +22,7 @@
 
       <div class="topbar-actions">
         <div class="quick-add-wrap">
-          <button class="quick-add-button" type="button" @click="quickPanelOpen = true">
+          <button class="quick-add-button" type="button" @click="emit('open-module', 'records')">
             <span>＋</span><b>新增记录</b>
           </button>
         </div>
@@ -96,13 +96,11 @@
       <div v-if="toast" class="space-toast"><span>♥</span>{{ toast }}</div>
     </Transition>
 
-    <QuickCreatePanel :open="quickPanelOpen" :theme="theme" @close="quickPanelOpen = false" @saved="handleQuickSaved" />
   </div>
 </template>
 
 <script setup>
 import { ref } from 'vue'
-import QuickCreatePanel from './QuickCreatePanel.vue'
 
 const emit = defineEmits(['open-module'])
 
@@ -110,7 +108,6 @@ const THEME_KEY = 'diary-love-couple-theme'
 const storedTheme = localStorage.getItem(THEME_KEY)
 const theme = ref(storedTheme === 'cute' ? 'cute' : 'neon')
 const toast = ref('')
-const quickPanelOpen = ref(false)
 let toastTimer = 0
 
 const modules = [
@@ -126,12 +123,6 @@ const modules = [
 function setTheme(value) {
   theme.value = value
   localStorage.setItem(THEME_KEY, value)
-}
-
-function handleQuickSaved(message) {
-  toast.value = message
-  window.clearTimeout(toastTimer)
-  toastTimer = window.setTimeout(() => { toast.value = '' }, 2200)
 }
 
 function openModule(module) {

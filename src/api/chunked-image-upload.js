@@ -278,7 +278,7 @@ function normalizeInitResult(result, requestedChunkSize, requestedTotalChunks) {
   }
 }
 
-async function uploadOneImage(file, imageTypeCode, options) {
+async function uploadOneImage(file, options) {
   const { signal, onState, uploadConfig } = options
   onState?.({ phase: 'validating', percentage: 0, description: `正在校验 ${file.name}` })
   await validateImageFile(file, uploadConfig)
@@ -298,7 +298,6 @@ async function uploadOneImage(file, imageTypeCode, options) {
       sha256,
       chunkSize: uploadConfig.chunkSize,
       totalChunks,
-      imageTypeCode: Number(imageTypeCode),
     },
     signal,
     '初始化图片上传失败',
@@ -340,7 +339,12 @@ async function uploadOneImage(file, imageTypeCode, options) {
  * 顺序处理多个文件，分片大小由后端配置决定，单个文件内部最多并发上传4个分片。
  * onProgress 的第二个参数包含当前阶段，兼容原来只接收 percentage 的调用方。
  */
-export async function uploadImageFiles(files, imageTypeCode, { signal, onProgress } = {}) {
+export async function uploadImageFiles(files, legacyTypeOrOptions, uploadOptions) {
+  // 第二个数字参数仅用于兼容旧调用方；后端已经废弃图片 type。
+  const options = legacyTypeOrOptions && typeof legacyTypeOrOptions === 'object'
+    ? legacyTypeOrOptions
+    : uploadOptions || {}
+  const { signal, onProgress } = options
   const imageFiles = Array.from(files || [])
   if (!imageFiles.length) throw new Error('请选择待上传的图片')
 
@@ -357,7 +361,7 @@ export async function uploadImageFiles(files, imageTypeCode, { signal, onProgres
   const imageIds = []
   for (let index = 0; index < imageFiles.length; index += 1) {
     const file = imageFiles[index]
-    const imageId = await uploadOneImage(file, imageTypeCode, {
+    const imageId = await uploadOneImage(file, {
       signal,
       uploadConfig,
       onState: (state) => {

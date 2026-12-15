@@ -30,6 +30,18 @@ export default defineConfig({
         target: 'http://localhost:10000',
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/love/, '')
+      },
+      '/file': {
+        target: 'http://localhost:10000',
+        changeOrigin: true
+      },
+      '/footprint': {
+        target: 'http://localhost:10000',
+        changeOrigin: true
+      },
+      '/record': {
+        target: 'http://localhost:10000',
+        changeOrigin: true
       }
     }
   }

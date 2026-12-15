@@ -3,7 +3,7 @@
     <header class="footprint-topbar">
       <button class="back-button" type="button" @click="$emit('back')"><span>‹</span>返回情侣空间</button>
       <div class="brand"><span class="brand-heart">♥</span><span><b>我们的足迹地图</b><small>{{ footprints.length }} 个共同地点</small></span></div>
-      <button class="add-button" type="button" @click="openCreateDialog">＋ 添加足迹</button>
+      <button class="add-button" type="button" :disabled="loading" @click="openCreateDialog">＋ 添加足迹</button>
     </header>
 
     <main class="footprint-layout">
@@ -31,6 +31,7 @@
         </header>
 
         <div class="timeline-list">
+          <div v-if="loading" class="map-fallback"><b>正在加载足迹…</b></div>
           <div
             v-for="item in sortedFootprints"
             :key="item.id"
@@ -45,13 +46,19 @@
               @click="selectFootprint(item)"
               @keydown.enter="selectFootprint(item)"
             >
-              <span class="date-box"><b>{{ dateParts(item.date).day }}</b><small>{{ dateParts(item.date).month }}</small><i>{{ dateParts(item.date).year }}</i></span>
+              <span class="footprint-thumbnail" :class="{ empty: !item.photo }">
+                <img v-if="item.photo" :src="item.photo" :alt="item.name">
+                <i v-else>⌖</i>
+              </span>
               <span class="place-copy"><small>{{ item.province }} · {{ item.city }}</small><strong>{{ item.name }}</strong><span>{{ item.address }}</span></span>
-              <button class="favorite-button" type="button" :class="{ liked: item.favorite }" :aria-label="item.favorite ? '取消喜欢' : '标记喜欢'" @click.stop="toggleFavorite(item)">♥</button>
-              <label class="record-checkbox" title="选择这条足迹" @click.stop>
-                <input type="checkbox" :checked="isSelected(item.id)" :aria-label="`选择${item.name}`" @change="toggleSelection(item.id)">
-                <span></span>
-              </label>
+              <time class="footprint-date">{{ item.date }}</time>
+              <span class="footprint-row-controls">
+                <button class="favorite-button" type="button" :class="{ liked: item.favorite }" :aria-label="item.favorite ? '取消喜欢' : '标记喜欢'" @click.stop="toggleFavorite(item)">♥</button>
+                <label class="record-checkbox" title="选择这条足迹" @click.stop>
+                  <input type="checkbox" :checked="isSelected(item.id)" :aria-label="`选择${item.name}`" @change="toggleSelection(item.id)">
+                  <span></span>
+                </label>
+              </span>
             </div>
 
             <Transition name="row-drawer">
@@ -68,20 +75,6 @@
         <div ref="mapElement" class="map-canvas" :class="{ failed: mapFailed }">
           <div v-if="mapFailed" class="map-fallback"><span>⌖</span><b>地图暂时无法加载</b><small>足迹数据仍然可以正常添加和查看</small></div>
         </div>
-
-        <article v-if="activeFootprint" class="place-preview">
-          <div class="place-photo" :class="{ empty: !activeFootprint.photo }">
-            <img v-if="activeFootprint.photo" :src="activeFootprint.photo" :alt="activeFootprint.name">
-            <span v-else>⌖</span>
-          </div>
-          <div class="preview-copy">
-            <small>{{ activeFootprint.date }} · {{ activeFootprint.province }} {{ activeFootprint.city }}</small>
-            <h2>{{ activeFootprint.name }}</h2>
-            <p>{{ activeFootprint.address }}</p>
-          </div>
-          <a v-if="hasCoordinates(activeFootprint)" :href="openStreetMapUrl(activeFootprint)" target="_blank" rel="noreferrer">在地图中打开</a>
-          <span v-else class="no-coordinate">暂未填写经纬度</span>
-        </article>
 
         <div class="map-legend"><span><i></i>共同足迹</span><span><i></i>当前地点</span></div>
       </section>
@@ -105,15 +98,15 @@
           <section class="coordinate-tip"><span>⌖</span><p><b>经纬度用于精准落点</b><small>可以不填；填写时需要经纬度同时填写。地图使用开放街图坐标定位。</small></p></section>
 
           <label class="photo-upload" :class="{ filled: draft.photo }">
-            <input ref="fileInput" type="file" accept="image/*" @change="handlePhotoChange">
+            <input ref="fileInput" type="file" accept=".png,.jpg,.jpeg,image/png,image/jpeg" :disabled="editingId !== null || saving" @change="handlePhotoChange">
             <img v-if="draft.photo" :src="draft.photo" alt="足迹照片预览">
             <span v-else>＋</span>
-            <div><b>{{ draft.photo ? '已选择一张照片' : '上传最有意义的照片' }}</b><small>仅限一张，支持常见图片格式，建议不超过 5MB</small></div>
-            <button v-if="draft.photo" type="button" @click.prevent="removePhoto">移除照片</button>
+            <div><b>{{ editingId !== null ? '当前封面暂不支持替换' : draft.photo ? '已选择一张照片' : '上传最有意义的照片' }}</b><small>仅限一张，支持 JPG、PNG，大小限制以后端配置为准</small></div>
+            <button v-if="draft.photo && editingId === null" type="button" :disabled="saving" @click.prevent="removePhoto">移除照片</button>
           </label>
 
           <p v-if="formError" class="form-error">{{ formError }}</p>
-          <footer><button type="button" @click="closeCreateDialog">取消</button><button type="submit">{{ editingId === null ? '保存足迹' : '保存修改' }}</button></footer>
+          <footer><button type="button" :disabled="saving" @click="closeCreateDialog">取消</button><button type="submit" :disabled="saving">{{ saving ? '保存中…' : editingId === null ? '保存足迹' : '保存修改' }}</button></footer>
         </form>
       </div>
     </Transition>
@@ -126,29 +119,14 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
+import { uploadImageFiles } from '../../api/chunked-image-upload.js'
+import { addFootprint, deleteFootprints, queryFootprints, updateFootprint } from './footprintApi.js'
 
 defineEmits(['back'])
+const props = defineProps({ coupleId: { type: [String, Number], required: true } })
 
-const STORAGE_KEY = 'diary-love-couple-footprints-v1'
 const theme = localStorage.getItem('diary-love-couple-theme') === 'cute' ? 'cute' : 'neon'
-const defaults = [
-  { id: 1, name: '洪崖洞夜景', province: '重庆市', city: '重庆市', address: '渝中区嘉陵江滨江路88号', date: '2026-11-18', latitude: 29.5628, longitude: 106.5528, favorite: false, photo: '' },
-  { id: 2, name: '磁器口古镇', province: '重庆市', city: '重庆市', address: '沙坪坝区磁南街1号', date: '2026-10-03', latitude: 29.5813, longitude: 106.4495, favorite: false, photo: '' },
-  { id: 3, name: '鹅岭二厂', province: '重庆市', city: '重庆市', address: '渝中区鹅岭正街1号', date: '2026-08-22', latitude: 29.5477, longitude: 106.5332, favorite: false, photo: '' },
-  { id: 4, name: '南山一棵树', province: '重庆市', city: '重庆市', address: '南岸区南山风景区内', date: '2026-06-14', latitude: 29.5419, longitude: 106.5867, favorite: false, photo: '' },
-  { id: 5, name: '山城步道', province: '重庆市', city: '重庆市', address: '渝中区中兴路234号旁', date: '2026-04-05', latitude: 29.553, longitude: 106.5605, favorite: false, photo: '' },
-]
-
-function loadFootprints() {
-  try {
-    const stored = localStorage.getItem(STORAGE_KEY)
-    if (stored === null) return defaults
-    const saved = JSON.parse(stored)
-    return Array.isArray(saved) ? saved : defaults
-  } catch { return defaults }
-}
-
-const footprints = ref(loadFootprints())
+const footprints = ref([])
 const activeId = ref(footprints.value[0]?.id ?? null)
 const selectedIds = ref([])
 const editingId = ref(null)
@@ -158,22 +136,48 @@ const toast = ref('')
 const mapElement = ref(null)
 const fileInput = ref(null)
 const mapFailed = ref(false)
+const loading = ref(true)
+const saving = ref(false)
 const draft = reactive(emptyDraft())
 let map = null
 let toastTimer = 0
 const markers = new Map()
 
 const sortedFootprints = computed(() => [...footprints.value].sort((a, b) => b.date.localeCompare(a.date)))
-const activeFootprint = computed(() => footprints.value.find(item => item.id === activeId.value) ?? footprints.value[0])
 const favoriteCount = computed(() => footprints.value.filter(item => item.favorite).length)
 const allSelected = computed(() => footprints.value.length > 0 && footprints.value.every(item => selectedIds.value.includes(item.id)))
 const someSelected = computed(() => !allSelected.value && selectedIds.value.some(id => footprints.value.some(item => item.id === id)))
 
-onMounted(() => { initializeMap() })
-onBeforeUnmount(() => { map?.remove(); window.clearTimeout(toastTimer) })
+onMounted(async () => {
+  await loadData()
+  await initializeMap()
+})
+onBeforeUnmount(() => {
+  releasePhotos(footprints.value)
+  map?.remove()
+  window.clearTimeout(toastTimer)
+})
 
 function emptyDraft() {
-  return { name: '', province: '', city: '', address: '', date: new Date().toISOString().slice(0, 10), latitude: '', longitude: '', photo: '' }
+  return { name: '', province: '', city: '', address: '', date: new Date().toISOString().slice(0, 10), latitude: '', longitude: '', photo: '', photoFile: null, imageId: '' }
+}
+
+async function loadData() {
+  loading.value = true
+  try {
+    const rows = await queryFootprints(props.coupleId)
+    releasePhotos(footprints.value)
+    footprints.value = rows
+    activeId.value = rows.some(item => item.id === activeId.value) ? activeId.value : rows[0]?.id ?? null
+  } catch (error) {
+    showToast(error instanceof Error ? error.message : '足迹加载失败')
+  } finally {
+    loading.value = false
+  }
+}
+
+function releasePhotos(rows) {
+  rows.forEach((item) => { if (String(item.photo || '').startsWith('blob:')) URL.revokeObjectURL(item.photo) })
 }
 
 async function initializeMap() {
@@ -211,28 +215,15 @@ function selectFootprint(item) {
   activeId.value = item.id
   if (!map || !hasCoordinates(item)) return
   map.flyTo([Number(item.latitude), Number(item.longitude)], Math.max(map.getZoom(), 14), { duration: 0.75 })
-  markers.get(item.id)?.openPopup()
 }
 
 function toggleFavorite(item) {
   item.favorite = !item.favorite
-  persist()
   showToast(item.favorite ? '已标记为喜欢' : '已取消喜欢')
-}
-
-function dateParts(value) {
-  const [year, month, day] = String(value).split('-')
-  return { year, month: `${Number(month)}月`, day }
 }
 
 function hasCoordinates(item) {
   return Number.isFinite(Number(item.latitude)) && Number.isFinite(Number(item.longitude)) && item.latitude !== '' && item.longitude !== ''
-}
-
-function openStreetMapUrl(item) {
-  const lat = Number(item.latitude).toFixed(6)
-  const lng = Number(item.longitude).toFixed(6)
-  return `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}#map=16/${lat}/${lng}`
 }
 
 function openCreateDialog() {
@@ -253,26 +244,37 @@ function openEditDialog(item) {
     latitude: item.latitude,
     longitude: item.longitude,
     photo: item.photo || '',
+    photoFile: null,
+    imageId: item.imageId,
   })
   formError.value = ''
   dialogOpen.value = true
 }
 
-function closeCreateDialog() { dialogOpen.value = false; formError.value = '' }
+function closeCreateDialog() {
+  if (editingId.value === null && String(draft.photo || '').startsWith('blob:')) URL.revokeObjectURL(draft.photo)
+  dialogOpen.value = false
+  formError.value = ''
+}
 
 function handlePhotoChange(event) {
   const file = event.target.files?.[0]
   if (!file) return
-  if (!file.type.startsWith('image/')) { formError.value = '请选择图片文件'; event.target.value = ''; return }
-  if (file.size > 5 * 1024 * 1024) { formError.value = '图片不能超过 5MB'; event.target.value = ''; return }
-  const reader = new FileReader()
-  reader.onload = () => { draft.photo = String(reader.result || ''); formError.value = '' }
-  reader.readAsDataURL(file)
+  if (!['image/png', 'image/jpeg'].includes(file.type)) { formError.value = '请选择 JPG 或 PNG 图片'; event.target.value = ''; return }
+  if (String(draft.photo).startsWith('blob:')) URL.revokeObjectURL(draft.photo)
+  draft.photoFile = file
+  draft.photo = URL.createObjectURL(file)
+  formError.value = ''
 }
 
-function removePhoto() { draft.photo = ''; if (fileInput.value) fileInput.value.value = '' }
+function removePhoto() {
+  if (String(draft.photo).startsWith('blob:')) URL.revokeObjectURL(draft.photo)
+  draft.photo = ''
+  draft.photoFile = null
+  if (fileInput.value) fileInput.value.value = ''
+}
 
-function saveFootprint() {
+async function saveFootprint() {
   const hasLat = draft.latitude !== ''
   const hasLng = draft.longitude !== ''
   if (hasLat !== hasLng) { formError.value = '经纬度需要同时填写'; return }
@@ -280,26 +282,34 @@ function saveFootprint() {
   const longitude = hasLng ? Number(draft.longitude) : ''
   if (hasLat && (!Number.isFinite(latitude) || latitude < -90 || latitude > 90 || !Number.isFinite(longitude) || longitude < -180 || longitude > 180)) { formError.value = '请输入有效的经纬度'; return }
   const current = editingId.value === null ? null : footprints.value.find(item => item.id === editingId.value)
-  const item = {
-    id: current?.id ?? Date.now(),
-    name: draft.name,
-    province: draft.province,
-    city: draft.city,
-    address: draft.address,
-    date: draft.date,
-    latitude,
-    longitude,
-    favorite: current?.favorite ?? false,
-    photo: draft.photo,
+  if (!current && !draft.photoFile) { formError.value = '请上传一张足迹封面'; return }
+  saving.value = true
+  try {
+    const common = {
+      coupleId: String(props.coupleId),
+      siteName: draft.name,
+      provinceName: draft.province,
+      cityName: draft.city,
+      address: draft.address,
+      visitTime: `${draft.date}T00:00:00`,
+      latitude: hasLat ? latitude : null,
+      longitude: hasLng ? longitude : null,
+    }
+    if (current) {
+      await updateFootprint({ ...common, id: current.id, versionId: current.versionId, imageId: current.imageId })
+    } else {
+      const [imageId] = await uploadImageFiles([draft.photoFile])
+      await addFootprint({ ...common, imageId, clientReqId: crypto.randomUUID() })
+    }
+    closeCreateDialog()
+    await loadData()
+    rebuildMarkers()
+    showToast(current ? '足迹信息已更新' : '新的共同足迹已保存')
+  } catch (error) {
+    formError.value = error instanceof Error ? error.message : '足迹保存失败'
+  } finally {
+    saving.value = false
   }
-  if (current) Object.assign(current, item)
-  else footprints.value.unshift(item)
-  activeId.value = item.id
-  persist()
-  closeCreateDialog()
-  rebuildMarkers()
-  selectFootprint(item)
-  showToast(current ? '足迹信息已更新' : '新的共同足迹已保存')
 }
 
 function isSelected(id) { return selectedIds.value.includes(id) }
@@ -314,31 +324,30 @@ function toggleAll(event) {
   selectedIds.value = event.target.checked ? footprints.value.map(item => item.id) : []
 }
 
-function deleteOne(item) {
+async function deleteOne(item) {
   if (!window.confirm(`确定删除“${item.name}”这条足迹吗？`)) return
-  removeFootprints([item.id])
-  showToast('足迹已删除')
+  await removeFootprints([item])
 }
 
-function deleteSelected() {
+async function deleteSelected() {
   if (selectedIds.value.length < 2) return
   if (!window.confirm(`确定删除选中的 ${selectedIds.value.length} 条足迹吗？`)) return
-  const count = selectedIds.value.length
-  removeFootprints([...selectedIds.value])
-  showToast(`已删除 ${count} 条足迹`)
+  const selected = footprints.value.filter(item => selectedIds.value.includes(item.id))
+  await removeFootprints(selected)
 }
 
-function removeFootprints(ids) {
-  const removing = new Set(ids)
-  footprints.value = footprints.value.filter(item => !removing.has(item.id))
-  selectedIds.value = selectedIds.value.filter(id => !removing.has(id))
-  if (removing.has(activeId.value)) activeId.value = sortedFootprints.value[0]?.id ?? null
-  persist()
-  rebuildMarkers()
-  if (activeFootprint.value) selectFootprint(activeFootprint.value)
+async function removeFootprints(items) {
+  try {
+    await deleteFootprints(items)
+    selectedIds.value = []
+    await loadData()
+    rebuildMarkers()
+    showToast(items.length > 1 ? `已删除 ${items.length} 条足迹` : '足迹已删除')
+  } catch (error) {
+    showToast(error instanceof Error ? error.message : '足迹删除失败')
+  }
 }
 
-function persist() { localStorage.setItem(STORAGE_KEY, JSON.stringify(footprints.value)) }
 function showToast(message) { toast.value = message; window.clearTimeout(toastTimer); toastTimer = window.setTimeout(() => { toast.value = '' }, 2200) }
 function escapeHtml(value) { return String(value).replace(/[&<>'"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' })[char]) }
 </script>
@@ -348,4 +357,11 @@ function escapeHtml(value) { return String(value).replace(/[&<>'"]/g, char => ({
 .list-header-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;min-width:0}.list-header-actions>b{padding:7px 10px;border-radius:99px;color:var(--muted);background:var(--surface-soft);font-size:12px;white-space:nowrap}.record-checkbox{position:relative;display:grid;place-items:center;flex:0 0 24px;width:24px;height:24px;cursor:pointer}.record-checkbox input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}.record-checkbox>span{position:relative;width:18px;height:18px;border:1px solid var(--line-strong);border-radius:6px;background:var(--surface);box-shadow:inset 0 1px rgba(255,255,255,.08);transition:.2s}.record-checkbox input:checked+span,.record-checkbox input:indeterminate+span{border-color:var(--primary);background:var(--primary)}.record-checkbox input:checked+span:after{content:'✓';position:absolute;inset:0;display:grid;place-items:center;color:#07151a;font-size:12px;font-weight:900}.record-checkbox input:indeterminate+span:after{content:'';position:absolute;left:4px;right:4px;top:8px;height:2px;border-radius:99px;background:#07151a}.footprint-app[data-theme="cute"] .record-checkbox input:checked+span:after,.footprint-app[data-theme="cute"] .record-checkbox input:indeterminate+span:after{color:#fff}.batch-delete-button{height:31px;min-width:76px;padding:0 10px;overflow:hidden;border:1px solid rgba(255,93,146,.42);border-radius:10px;color:#ff6f9e;background:rgba(255,93,146,.09);cursor:pointer;font-size:12px;font-weight:800;white-space:nowrap}.footprint-row{display:flex;align-items:stretch;gap:7px;min-width:0;overflow:hidden;border-radius:19px}.footprint-item{flex:1;min-width:0;grid-template-columns:68px minmax(0,1fr) 38px 24px;gap:10px}.footprint-item:focus-visible{outline:2px solid var(--primary);outline-offset:-2px}.favorite-button{padding:0;background:transparent;cursor:pointer}.row-action-drawer{flex:0 0 108px;display:grid;grid-template-columns:1fr 1fr;gap:5px;overflow:hidden}.row-action-drawer button{min-width:49px;border:1px solid var(--line);border-radius:13px;color:var(--text);background:var(--surface-soft);cursor:pointer;font-size:12px;font-weight:800}.row-action-drawer button:first-child{color:var(--primary)}.row-action-drawer button:last-child{color:#ff6f91;border-color:rgba(255,111,145,.3);background:rgba(255,93,146,.08)}.row-drawer-enter-active,.row-drawer-leave-active{transition:flex-basis .3s cubic-bezier(.16,1,.3,1),opacity .2s ease,transform .3s cubic-bezier(.16,1,.3,1)}.row-drawer-enter-from,.row-drawer-leave-to{flex-basis:0;opacity:0;transform:translateX(100%)}.batch-drawer-enter-active,.batch-drawer-leave-active{transition:max-width .3s cubic-bezier(.16,1,.3,1),opacity .2s ease,transform .3s cubic-bezier(.16,1,.3,1),padding .3s}.batch-drawer-enter-from,.batch-drawer-leave-to{max-width:0;padding-left:0;padding-right:0;opacity:0;transform:translateX(-10px)}
 @media(max-width:620px){.timeline-panel>header{align-items:center}.list-header-actions>b{display:none}.footprint-item{grid-template-columns:58px minmax(0,1fr) 34px 22px;gap:7px;padding:8px}.date-box{height:64px}.row-action-drawer{flex-basis:92px}.row-action-drawer button{min-width:41px;padding:0 4px;font-size:11px}.batch-delete-button{min-width:68px;padding:0 7px}}
 @media(prefers-reduced-motion:reduce){.row-drawer-enter-active,.row-drawer-leave-active,.batch-drawer-enter-active,.batch-drawer-leave-active{transition-duration:.01ms!important}}
+.footprint-item{grid-template-columns:78px minmax(0,1fr) 92px;grid-template-rows:auto 1fr auto;align-items:stretch;min-height:106px;padding:10px 11px}
+.footprint-thumbnail{grid-column:1;grid-row:1/4;display:grid;place-items:center;width:78px;height:84px;align-self:center;overflow:hidden;border:1px solid var(--line);border-radius:15px;background:linear-gradient(145deg,color-mix(in srgb,var(--primary) 22%,var(--surface-soft)),var(--surface-soft))}
+.footprint-thumbnail img{width:100%;height:100%;object-fit:cover}.footprint-thumbnail i{color:var(--primary);font-size:30px;font-style:normal}
+.place-copy{grid-column:2;grid-row:1/4;align-content:center}.footprint-date{grid-column:3;grid-row:1;justify-self:end;color:var(--muted);font-size:11px;font-weight:700;white-space:nowrap}
+.footprint-row-controls{grid-column:3;grid-row:3;align-self:end;justify-self:end;display:flex!important;align-items:center;justify-content:flex-end;gap:8px;color:inherit!important}
+.footprint-row-controls .favorite-button{width:30px;height:30px;font-size:16px}.footprint-row-controls .record-checkbox{width:22px;height:22px;flex-basis:22px}
+@media(max-width:620px){.footprint-item{grid-template-columns:62px minmax(0,1fr) 78px;grid-template-rows:auto 1fr auto;gap:8px}.footprint-thumbnail{width:62px;height:68px}.footprint-date{font-size:10px}.footprint-row-controls{gap:5px}.footprint-row-controls .favorite-button{width:27px;height:27px}}
 </style>

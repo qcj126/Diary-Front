@@ -16,9 +16,9 @@
 
     <RelationshipBindingPage v-else-if="relationshipState === 'unbound'" @bound="handleRelationshipBound" />
     <CoupleKitchenPage v-else-if="coupleView === 'kitchen'" @back="returnHome" />
-    <CoupleFootprintsPage v-else-if="coupleView === 'footprints'" @back="returnHome" />
-    <CoupleRecordsPage v-else-if="coupleView === 'records'" @back="returnHome" @open-album="openAlbum" />
-    <CoupleAlbumPage v-else-if="coupleView === 'album'" :initial-record-id="albumRecordId" @back="closeAlbum" @open-records="coupleView = 'records'" />
+    <CoupleFootprintsPage v-else-if="coupleView === 'footprints'" :couple-id="relationship?.id" @back="returnHome" />
+    <CoupleRecordsPage v-else-if="coupleView === 'records'" :couple-id="relationship?.id" @back="returnHome" @open-album="openAlbum" />
+    <CoupleAlbumPage v-else-if="coupleView === 'album'" :couple-id="relationship?.id" :initial-record-id="albumRecordId" @back="closeAlbum" @open-records="coupleView = 'records'" />
     <CoupleLedgerPage v-else-if="coupleView === 'ledger'" @back="returnHome" />
     <CoupleAnnualReviewPage v-else-if="coupleView === 'review'" @back="returnHome" />
     <CoupleWhisperPage v-else-if="coupleView === 'whisper'" @back="returnHome" />

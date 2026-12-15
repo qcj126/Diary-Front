@@ -58,7 +58,7 @@
           :notice="loginNotice"
           @notice-shown="loginNotice = ''"
           @forgot-password="page = 'reset'"
-          @logged-in="loggedIn = true"
+          @logged-in="handleLoggedIn"
         />
         <RegisterForm v-else-if="page === 'register'" @registered="handleRegistered" />
         <ResetPasswordForm v-else @done="handleResetDone" />
@@ -170,6 +170,11 @@ function handleRegistered() {
 function handleResetDone() {
   page.value = 'login'
   loginNotice.value = '密码重置成功，请使用新密码登录'
+}
+
+function handleLoggedIn() {
+  page.value = 'login'
+  loggedIn.value = true
 }
 </script>
 

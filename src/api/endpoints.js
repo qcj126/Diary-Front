@@ -1,4 +1,3 @@
-// export const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://192.168.101.128:10000'
 export const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:10000'
 
 export function resolveApiUrl(path) {
@@ -71,6 +70,26 @@ export const IMAGE_API = {
   queryThumbnailUrls: `${API_BASE}/file/query/thumbnails/urls`,
   thumbnailFile: (imageId) => `${API_BASE}/file/thumbnails/${encodeURIComponent(imageId)}`,
   queryStatuses: `${API_BASE}/file/query/images/statuses`,
+  originalFile: (imageId) => `${API_BASE}/file/originals/${encodeURIComponent(imageId)}`,
+  carousel: `${API_BASE}/file/query/images/carousel`,
+  delete: (imageId) => `${API_BASE}/file/delete/${encodeURIComponent(imageId)}`,
+  bindReferences: `${API_BASE}/file/references/bind`,
+}
+
+export const FOOTPRINT_API = {
+  add: `${API_BASE}/footprint/insert`,
+  update: `${API_BASE}/footprint/update`,
+  delete: `${API_BASE}/footprint/delete`,
+  query: `${API_BASE}/footprint/qry`,
+  detail: (id) => `${API_BASE}/footprint/qry/${encodeURIComponent(id)}`,
+}
+
+export const RECORD_API = {
+  add: `${API_BASE}/record/insert`,
+  update: `${API_BASE}/record/update`,
+  delete: `${API_BASE}/record/delete`,
+  query: `${API_BASE}/record/query`,
+  detail: (id) => `${API_BASE}/record/query/${encodeURIComponent(id)}`,
 }
 
 export const AI_API = {
@@ -85,5 +104,7 @@ export const API_ENDPOINTS = {
   auth: AUTH_API,
   loveDashboard: LOVE_DASHBOARD_API,
   image: IMAGE_API,
+  footprint: FOOTPRINT_API,
+  record: RECORD_API,
   ai: AI_API,
 }
